@@ -57,21 +57,48 @@ DPP_ERROR_MSG = (
 )
 
 
-def _lookup_by_name(solver_name: str, gp: bool):
-    """Look up installed QP and conic instances for a solver name.
+def _lookup_by_name(solver_name: str, gp: bool, *, only_installed: bool = True):
+    """Look up QP and conic instances for a solver name.
 
     Returns (qp_inst | None, conic_inst | None). GP mode suppresses QP.
     """
     upper = solver_name.upper()
     qp = slv_def.SOLVER_MAP_QP.get(upper)
-    if qp is not None and not qp.is_installed():
+    if qp is not None and only_installed and not qp.is_installed():
         qp = None
     conic = slv_def.SOLVER_MAP_CONIC.get(upper)
-    if conic is not None and not conic.is_installed():
+    if conic is not None and only_installed and not conic.is_installed():
         conic = None
     if gp:
         qp = None
     return qp, conic
+
+
+def _capable_interface(problem_form: ProblemForm, qp: Solver | None,
+                       conic: Solver | None) -> Solver | None:
+    """Choose between a named solver's QP and conic interfaces."""
+    if not problem_form._problem.variables():
+        # ConstantSolver handles these problems without calling the backend.
+        return conic or qp
+
+    candidates = (qp, conic) if problem_form.has_quadratic_objective() else (conic, qp)
+    for inst in candidates:
+        if inst is not None and inst.can_solve(problem_form):
+            return inst
+    return None
+
+
+def capable_solver_names(problem: Problem, *, only_installed: bool,
+                         gp: bool, ignore_dpp: bool) -> list[str]:
+    """Inspect the named QP/conic interfaces using the same selection as solve."""
+    form = make_problem_form(problem, gp, ignore_dpp)
+    names = slv_def.SOLVER_MAP_QP.keys() | slv_def.SOLVER_MAP_CONIC.keys()
+    compatible = []
+    for name in sorted(names):
+        qp, conic = _lookup_by_name(name, gp, only_installed=only_installed)
+        if _capable_interface(form, qp, conic) is not None:
+            compatible.append(name)
+    return compatible
 
 
 def _fallback_solver(problem_form: ProblemForm) -> Solver:
@@ -388,24 +415,9 @@ def _resolve_solver(
                 "`solve()` with `solver=cvxpy.CLARABEL`." % solver.upper()
             )
 
-        if constant:
-            # Constant problems are handled by ConstantSolver; any
-            # installed solver is acceptable.
-            return conic_inst or qp_inst  # type: ignore[return-value]
-
-        # Prefer QP when the problem has a quadratic objective; fall back
-        # to conic; try QP last for non-quadratic problems.
-        candidates = []
-        if qp_inst is not None and problem_form.has_quadratic_objective():
-            candidates.append(qp_inst)
-        if conic_inst is not None:
-            candidates.append(conic_inst)
-        if qp_inst is not None and not problem_form.has_quadratic_objective():
-            candidates.append(qp_inst)
-
-        for inst in candidates:
-            if inst.can_solve(problem_form):
-                return inst
+        inst = _capable_interface(problem_form, qp_inst, conic_inst)
+        if inst is not None:
+            return inst
         raise SolverError(
             "The solver %s cannot solve this problem." % solver.upper()
         )

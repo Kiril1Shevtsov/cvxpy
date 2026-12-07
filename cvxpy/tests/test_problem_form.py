@@ -165,6 +165,107 @@ class TestProblemForm(BaseTest):
         self.assertIn(PSD, form.cones())
 
 
+class TestCapableSolvers(BaseTest):
+
+    def test_qp_and_conic_choices(self) -> None:
+        """Both interfaces can handle a QP; a named solver occurs only once."""
+        x = cp.Variable()
+        prob = cp.Problem(cp.Minimize(cp.square(x)), [x >= 1])
+        names = prob.capable_solvers()
+        self.assertEqual(names, sorted(set(names)))
+        for name in (cp.OSQP, cp.HIGHS, cp.CLARABEL):
+            self.assertIn(name, names)
+        self.assertNotIn(cp.IPOPT, names)  # Separate NLP solving path.
+
+    def test_structural_analysis_only(self) -> None:
+        """All-supported mode inspects an unvalued parameter without probing packages."""
+        p = cp.Parameter()
+        x = cp.Variable()
+        prob = cp.Problem(cp.Minimize(x), [x >= p])
+        with patch.object(OsqpSolver, "is_installed", side_effect=AssertionError), \
+                patch.object(prob, "get_problem_data", side_effect=AssertionError):
+            self.assertIn(cp.OSQP, prob.capable_solvers())
+        self.assertIsNone(prob.status)
+        self.assertIsNone(x.value)
+
+    def test_parameter_cone(self) -> None:
+        """Ignoring DPP removes a cone required only by a parameter expression."""
+        p = cp.Parameter()
+        x = cp.Variable()
+        prob = cp.Problem(cp.Minimize(x), [x >= cp.exp(p)])
+        self.assertNotIn(cp.OSQP, prob.capable_solvers())
+        self.assertIn(cp.OSQP, prob.capable_solvers(ignore_dpp=True))
+
+    def test_installed_filter(self) -> None:
+        """An uninstalled backend appears only in the unfiltered results."""
+        x = cp.Variable()
+        prob = cp.Problem(cp.Minimize(cp.square(x)))
+        with patch.object(OsqpSolver, "is_installed", return_value=False):
+            self.assertNotIn(cp.OSQP, prob.capable_solvers(only_installed=True))
+            self.assertIn(cp.OSQP, prob.capable_solvers())
+
+    def test_installed_matches_dispatch(self) -> None:
+        """Every installed named QP/conic interface agrees with explicit selection."""
+        x = cp.Variable(2)
+        X = cp.Variable((2, 2), PSD=True)
+        problems = [cp.Problem(cp.Minimize(cp.sum_squares(x))),
+                    cp.Problem(cp.Minimize(cp.norm(x))),
+                    cp.Problem(cp.Minimize(cp.trace(X)), [X[0, 0] >= 1])]
+        for prob in problems:
+            expected = []
+            for name in sorted(set(slv_def.CONIC_SOLVERS) | set(slv_def.QP_SOLVERS)):
+                try:
+                    resolve_and_build_chain(prob, solver=name)
+                except SolverError:
+                    continue
+                expected.append(name)
+            self.assertEqual(prob.capable_solvers(only_installed=True), expected)
+
+    def test_psd_and_mixed_integer(self) -> None:
+        """Differentiate SDP, mixed-integer SDP and mixed-integer QP capabilities."""
+        X = cp.Variable((2, 2), PSD=True)
+        z = cp.Variable(integer=True)
+        self.assertIn(cp.SCS, cp.Problem(cp.Minimize(cp.trace(X))).capable_solvers())
+        misdp = cp.Problem(cp.Minimize(z), [X[0, 0] == z])
+        for name in (cp.OSQP, cp.SCS, cp.COPT):
+            self.assertNotIn(name, misdp.capable_solvers())
+        miqp = cp.Problem(cp.Minimize(cp.square(z)), [z >= 1])
+        self.assertIn(cp.GUROBI, miqp.capable_solvers())
+        self.assertNotIn(cp.CUOPT, miqp.capable_solvers())
+
+    def test_finite_set(self) -> None:
+        """A non-singleton finite set needs a MIP backend even with a continuous variable."""
+        x = cp.Variable()
+        singleton = cp.Problem(cp.Minimize(x), [cp.FiniteSet(x, [1])])
+        self.assertIn(cp.CLARABEL, singleton.capable_solvers())
+        finite = cp.Problem(cp.Minimize(x), [cp.FiniteSet(x, [0, 2]), x >= 1])
+        self.assertNotIn(cp.CLARABEL, finite.capable_solvers())
+        self.assertIn(cp.HIGHS, finite.capable_solvers())
+        with self.assertRaises(SolverError):
+            finite.solve(solver=cp.CLARABEL)
+        # A continuous relaxation would return the inadmissible value 1.
+        self.assertAlmostEqual(finite.solve(), 2.0)
+
+    def test_dgp_and_invalid_model(self) -> None:
+        """Respect the modeling mode; do not classify an invalid problem as unsolvable."""
+        x = cp.Variable(pos=True)
+        prob = cp.Problem(cp.Minimize(x), [x + 1/x <= 3])
+        names = prob.capable_solvers(gp=True)
+        self.assertIn(cp.CLARABEL, names)
+        self.assertNotIn(cp.OSQP, names)
+        with self.assertRaises(cp.error.DCPError):
+            prob.capable_solvers()
+        with self.assertRaises(cp.error.DGPError):
+            cp.Problem(cp.Minimize(-x)).capable_solvers(gp=True)
+
+    def test_constant_problem(self) -> None:
+        """A constant problem bypasses individual backend cone/constraint requirements."""
+        prob = cp.Problem(cp.Minimize(3))
+        self.assertEqual(prob.capable_solvers(),
+                         sorted(set(slv_def.QP_SOLVERS) | set(slv_def.CONIC_SOLVERS)))
+        self.assertEqual(prob.capable_solvers(gp=True), sorted(slv_def.CONIC_SOLVERS))
+
+
 class TestPickDefaultSolver(BaseTest):
     """Tests for pick_default_solver()."""
 

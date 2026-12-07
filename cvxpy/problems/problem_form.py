@@ -37,6 +37,7 @@ from cvxpy.constraints import (
     SOC,
     Equality,
     ExpCone,
+    FiniteSet,
     Inequality,
     NonNeg,
     NonPos,
@@ -317,9 +318,13 @@ class ProblemForm:
         self._cones_full = cones
 
     def is_mixed_integer(self) -> bool:
-        """Whether the problem has integer or boolean variables."""
+        """Whether the model has or will introduce integer or boolean variables."""
         if self._is_mixed_integer is None:
-            self._is_mixed_integer = self._problem.is_mixed_integer()
+            # Valinvec2mixedint needs binary variables unless a finite-set
+            # constraint consists of a single value (an ordinary equality).
+            self._is_mixed_integer = self._problem.is_mixed_integer() or any(
+                isinstance(c, FiniteSet) and c.vec.size > 1 for c in self._problem.constraints
+            )
         return self._is_mixed_integer
 
     def is_lp(self) -> bool:

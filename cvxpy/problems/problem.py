@@ -49,6 +49,7 @@ from cvxpy.reductions.solvers import defines as slv_def
 from cvxpy.reductions.solvers.solver_inverse_data import SolverInverseData
 from cvxpy.reductions.solvers.solving_chain import (
     SolvingChain,
+    capable_solver_names,
     resolve_and_build_chain,
 )
 from cvxpy.utilities import debug_tools, scopes
@@ -456,6 +457,33 @@ class Problem(u.Canonical):
             if var.attributes['PSD'] or var.attributes['NSD'] or var.attributes['hermitian']:
                 return False
         return (self.is_dcp() and self.objective.args[0].is_pwl())
+
+    def capable_solvers(self, *, only_installed: bool = False, gp: bool = False,
+                        ignore_dpp: bool = False) -> list[str]:
+        """Return the names of built-in solvers compatible with this problem.
+
+        Checks the structure of the problem without compiling or solving it.
+        By default, compatible solvers are listed even if they are not installed.
+        Names are sorted alphabetically, not in order of preference.
+        Compatibility does not guarantee that the solver has a usable license,
+        that the problem is feasible, or that a solve will succeed numerically.
+
+        Parameters
+        ----------
+        only_installed : bool
+            If True, restrict the list to locally installed solver interfaces.
+        gp : bool
+            Check the DGP solving path instead of the default DCP path.
+        ignore_dpp : bool
+            Treat parameters as constants for cone analysis, as in ``solve``.
+
+        Raises
+        ------
+        DCPError or DGPError
+            If the problem does not follow the requested rules.
+        """
+        return capable_solver_names(self, only_installed=only_installed,
+                                    gp=gp, ignore_dpp=ignore_dpp)
 
     @perf.compute_once
     def is_mixed_integer(self) -> bool:

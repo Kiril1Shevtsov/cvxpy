@@ -197,6 +197,24 @@ Use the ``installed_solvers`` utility function to get a list of the solvers your
     ['CBC', 'CVXOPT', 'MOSEK', 'MPAX', 'GLPK', 'GLPK_MI', 'ECOS', 'SCS', 'SDPA'
      'SCIPY', 'GUROBI', 'OSQP', 'CPLEX', 'NAG', 'SCIP', 'XPRESS', 'PROXQP', 'CUOPT']
 
+To choose a solver for a *specific problem*, use
+``prob.capable_solvers()``. This returns the built-in QP and conic solvers
+that CVXPY's selection rules consider compatible, including solvers you could
+install. To see only locally installed choices:
+
+.. code:: python
+
+    x = cp.Variable(3)
+    prob = cp.Problem(cp.Minimize(cp.norm(x)), [cp.sum(x) == 1])
+    print(prob.capable_solvers(only_installed=True))
+
+This inspects the problem structure; it does not compile or solve the problem.
+For a geometric program, pass ``gp=True`` just as you would to ``solve``.
+The list is alphabetical, not a ranking. For a problem with no variables,
+CVXPY uses its internal constant solver regardless of the compatible name
+you pass. Custom solver instances, the quasiconvex bisection path, and the
+nonlinear (``nlp=True``) solving path are not covered by this query.
+
 Viewing solver output
 ^^^^^^^^^^^^^^^^^^^^^
 
