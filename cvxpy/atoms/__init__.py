@@ -64,6 +64,7 @@ from cvxpy.atoms.elementwise.log_normcdf import log_normcdf
 from cvxpy.atoms.elementwise.loggamma import loggamma
 from cvxpy.atoms.elementwise.logistic import logistic
 from cvxpy.atoms.elementwise.maximum import maximum
+from cvxpy.atoms.elementwise.michaelis_menten import michaelis_menten
 from cvxpy.atoms.elementwise.minimum import minimum
 from cvxpy.atoms.elementwise.neg import neg
 from cvxpy.atoms.elementwise.pos import pos
@@ -126,6 +127,7 @@ SOC_ATOMS = [
     PowerApprox,
     HuberAtom,
     HuberPerspectiveAtom,
+    michaelis_menten,
     std,
 ]
 

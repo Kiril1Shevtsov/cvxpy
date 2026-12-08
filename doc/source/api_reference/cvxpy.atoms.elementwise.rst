@@ -102,6 +102,14 @@ maximum
 .. autoclass:: cvxpy.maximum
     :show-inheritance:
 
+.. _michaelis-menten:
+
+michaelis_menten
+-----------------------------------------
+
+.. autoclass:: cvxpy.michaelis_menten
+    :show-inheritance:
+
 .. _minimum:
 
 minimum

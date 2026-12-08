@@ -16,6 +16,7 @@ limitations under the License.
 
 from cvxpy.atoms import *
 from cvxpy.atoms.affine.index import special_index
+from cvxpy.atoms.elementwise.michaelis_menten import michaelis_menten
 from cvxpy.atoms.suppfunc import SuppFuncAtom
 from cvxpy.reductions.cone2cone.approx import (
     von_neumann_entr_canon_dispatch,)
@@ -35,6 +36,9 @@ from cvxpy.reductions.dcp2cone.canonicalizers.log_det_canon import *
 from cvxpy.reductions.dcp2cone.canonicalizers.log_sum_exp_canon import *
 from cvxpy.reductions.dcp2cone.canonicalizers.logistic_canon import *
 from cvxpy.reductions.dcp2cone.canonicalizers.matrix_frac_canon import *
+from cvxpy.reductions.dcp2cone.canonicalizers.michaelis_menten_canon import (
+    michaelis_menten_canon,
+)
 from cvxpy.reductions.dcp2cone.canonicalizers.normNuc_canon import *
 from cvxpy.reductions.dcp2cone.canonicalizers.perspective_canon import *
 from cvxpy.reductions.dcp2cone.canonicalizers.pnorm_canon import *
@@ -96,6 +100,7 @@ CANON_METHODS = {
     log1p : log1p_canon,
     logistic : logistic_canon,
     maximum : maximum_canon,
+    michaelis_menten : michaelis_menten_canon,
     minimum : minimum_canon,
     perspective : perspective_canon,
     Power : power_exact_canon,

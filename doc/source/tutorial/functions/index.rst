@@ -700,6 +700,15 @@ scalars, which are promoted.
        |incr| incr.
      - |convex| convex
 
+   * - :ref:`michaelis_menten(x, k=1) <michaelis-menten>`
+
+     - :math:`x/(x+k)` for constant :math:`k > 0`
+     - :math:`x \geq 0`
+     - |positive| nonnegative
+
+       |incr| incr.
+     - |concave| concave
+
    * - :ref:`minimum(x, y) <minimum>`
      - :math:`\min \left\{x, y\right\}`
      - :math:`x, y \in \mathbf{R}`
