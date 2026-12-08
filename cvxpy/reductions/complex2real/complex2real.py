@@ -143,10 +143,10 @@ class Complex2Real(Reduction):
                     imag_grad = np.imag(complex_grad)
                     if orig.is_hermitian():
                         n = orig.shape[0]
-                        # Extract strict upper triangle from skew-symmetric
-                        result[imag_var.id] = imag_grad[np.triu_indices(n, k=1)]
-                    else:
-                        result[imag_var.id] = imag_grad
+                        # The lift is U -> U - U.T, so its adjoint takes
+                        # the upper triangle of G - G.T.
+                        imag_grad = (imag_grad - imag_grad.T)[np.triu_indices(n, k=1)]
+                    result[imag_var.id] = imag_grad
         return result
 
     def var_forward(self, dvars):

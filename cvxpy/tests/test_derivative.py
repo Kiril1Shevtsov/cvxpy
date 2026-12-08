@@ -411,6 +411,46 @@ class TestBackwardComplex(BaseTest):
         self.assertAlmostEqual(np.real(p.gradient), 1.0, places=3)
         self.assertAlmostEqual(np.imag(p.gradient), 1.0, places=3)
 
+    def test_backward_complex_variable_cotangent(self) -> None:
+        """A complex cotangent seeds both real and imaginary solution sensitivities."""
+        a = cp.Parameter(value=1.0)
+        b = cp.Parameter(value=2.0)
+        z = cp.Variable(complex=True)
+        prob = cp.Problem(cp.Minimize(0), [z == a + 1j*b])
+        prob.solve(requires_grad=True, solver=cp.SCS, eps=1e-9)
+
+        z.gradient = np.array(3.0 + 4.0j)
+        prob.backward()
+        # The loss is 3*real(z) + 4*imag(z).
+        np.testing.assert_allclose([a.gradient, b.gradient], [3.0, 4.0], atol=1e-7)
+
+    def test_backward_imaginary_variable_cotangent(self) -> None:
+        """The cotangent of a purely imaginary variable must not be cast to real."""
+        p = cp.Parameter(value=2.0)
+        z = cp.Variable(imag=True)
+        prob = cp.Problem(cp.Minimize(0), [cp.imag(z) == p])
+        prob.solve(requires_grad=True, solver=cp.SCS, eps=1e-9)
+
+        z.gradient = np.array(3.0j)
+        prob.backward()
+        np.testing.assert_allclose(p.gradient, 3.0, atol=1e-7)
+
+    def test_backward_hermitian_variable_cotangent(self) -> None:
+        """The full matrix cotangent pairs with both halves of a Hermitian variable."""
+        p = cp.Parameter(value=2.0)
+        X = cp.Variable((2, 2), hermitian=True)
+        A = np.array([[2.0, 1.0 + 3j], [1.0 - 3j, -1.0]])
+        prob = cp.Problem(cp.Minimize(0), [X == p*A])
+        prob.solve(requires_grad=True, solver=cp.SCS, eps=1e-9)
+
+        # X*(p) = p*A. The ordinary real Frobenius pairing gives
+        # d Re(trace(G.H @ X*))/dp = Re(trace(G.H @ A)).
+        for G in (np.array([[2.0, 0.25 + 0.5j], [1.0 - 2j, 3.0]]),
+                  np.array([[0.0, 0.0], [2j, 0.0]])):
+            X.gradient = G
+            prob.backward()
+            np.testing.assert_allclose(p.gradient, np.vdot(G, A).real, atol=1e-7)
+
     def test_forward_complex_delta(self) -> None:
         """Forward differentiation with complex delta."""
         p = cp.Parameter(complex=True)
